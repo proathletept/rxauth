@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RxAuth — Prior Authorization Check</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --blue-900: #042C53; --blue-700: #185FA5; --blue-100: #E6F1FB;
+    --green-bg: #EAF3DE; --green-border: #97C459; --green-icon-bg: #C0DD97;
+    --green-title: #173404; --green-meta: #3B6D11; --green-label: #27500A;
+    --red-bg: #FCEBEB; --red-border: #F09595; --red-icon-bg: #F7C1C1;
+    --red-title: #501313; --red-meta: #A32D2D; --red-label: #791F1F;
+    --amber-bg: #FAEEDA; --amber-border: #EF9F27; --amber-icon-bg: #FAC775;
+    --amber-title: #412402; --amber-meta: #854F0B; --amber-label: #633806;
+    --text-primary: #1a1a1a; --text-secondary: #666; --text-tertiary: #999;
+    --border: rgba(0,0,0,0.12); --border-hover: rgba(0,0,0,0.22);
+    --bg-page: #F4F3EF; --bg-card: #ffffff; --bg-secondary: #f7f6f2;
+    --radius-md: 8px; --radius-lg: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --blue-900: #B5D4F4; --blue-700: #85B7EB; --blue-100: #0C447C;
+      --green-bg: #173404; --green-border: #3B6D11; --green-icon-bg: #27500A;
+      --green-title: #C0DD97; --green-meta: #97C459; --green-label: #639922;
+      --red-bg: #501313; --red-border: #A32D2D; --red-icon-bg: #791F1F;
+      --red-title: #F7C1C1; --red-meta: #F09595; --red-label: #E24B4A;
+      --amber-bg: #412402; --amber-border: #BA7517; --amber-icon-bg: #633806;
+      --amber-title: #FAC775; --amber-meta: #EF9F27; --amber-label: #BA7517;
+      --text-primary: #f0efe9; --text-secondary: #aaa; --text-tertiary: #666;
+      --border: rgba(255,255,255,0.12); --border-hover: rgba(255,255,255,0.22);
+      --bg-page: #111110; --bg-card: #1c1c1a; --bg-secondary: #242422;
+    }
+  }
+  body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--bg-page); color: var(--text-primary); min-height: 100vh; display: flex; flex-direction: column; }
+  nav { background: var(--bg-card); border-bottom: 0.5px solid var(--border); padding: 0 2rem; height: 56px; display: flex; align-items: center; justify-content: space-between; }
+  .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .logo-mark { width: 32px; height: 32px; background: var(--blue-900); border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; }
+  .logo-mark svg { width: 18px; height: 18px; stroke: var(--blue-100); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .logo-name { font-size: 18px; font-weight: 500; color: var(--text-primary); letter-spacing: -0.3px; }
+  .logo-name span { color: var(--blue-700); }
+  .nav-right { display: flex; align-items: center; gap: 10px; }
+  .nav-badge { font-size: 11px; background: var(--bg-secondary); color: var(--text-secondary); padding: 3px 10px; border-radius: 20px; border: 0.5px solid var(--border); }
+  .drug-count { font-size: 11px; color: var(--text-tertiary); }
+  main { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: 2.5rem 1rem 3rem; }
+  .container { width: 100%; max-width: 520px; }
+  .page-label { font-size: 12px; font-weight: 500; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 1.25rem; }
+  .card { background: var(--bg-card); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 2rem; margin-bottom: 1rem; transition: opacity 0.2s; }
+  .field { margin-bottom: 1.25rem; }
+  label { display: block; font-size: 15px; font-weight: 500; color: var(--text-secondary); margin-bottom: 8px; }
+  input[type="text"], input[type="date"], select { width: 100%; height: 52px; border: 0.5px solid var(--border-hover); border-radius: var(--radius-md); padding: 0 16px; font-size: 17px; font-family: 'DM Sans', system-ui, sans-serif; color: var(--text-primary); background: var(--bg-card); transition: border-color 0.15s, box-shadow 0.15s; -webkit-appearance: none; appearance: none; }
+  input[type="text"]::placeholder { color: var(--text-tertiary); }
+  input[type="text"]:focus, input[type="date"]:focus, select:focus { outline: none; border-color: var(--blue-700); box-shadow: 0 0 0 3px rgba(24,95,165,0.12); }
+  select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; cursor: pointer; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .autocomplete-wrapper { position: relative; }
+  .autocomplete-list { position: absolute; top: 100%; left: 0; right: 0; background: var(--bg-card); border: 0.5px solid var(--border-hover); border-radius: var(--radius-md); margin-top: 4px; z-index: 100; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+  .autocomplete-item { padding: 10px 12px; font-size: 14px; cursor: pointer; border-bottom: 0.5px solid var(--border); color: var(--text-primary); }
+  .autocomplete-item:last-child { border-bottom: none; }
+  .autocomplete-item:hover { background: var(--bg-secondary); }
+  .autocomplete-item .drug-tier { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
+  .submit-btn { width: 100%; height: 56px; background: var(--blue-900); color: var(--blue-100); border: none; border-radius: var(--radius-md); font-size: 18px; font-weight: 500; font-family: 'DM Sans', system-ui, sans-serif; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 1.25rem; transition: background 0.15s, transform 0.1s; }
+  .submit-btn:hover { background: var(--blue-700); }
+  .submit-btn:active { transform: scale(0.99); }
+  .submit-btn svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .loading { display: none; align-items: center; justify-content: center; gap: 10px; padding: 1.5rem; color: var(--text-secondary); font-size: 14px; }
+  .loading.visible { display: flex; }
+  .spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--blue-700); border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .result { display: none; }
+  .result.visible { display: block; animation: fadeUp 0.25s ease; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .result-card { border-radius: var(--radius-lg); padding: 1.5rem; border: 2px solid; margin-bottom: 0.75rem; }
+  .result-card.required { background: #fff0f0; border-color: #e53e3e; }
+  .result-card.not-required { background: #f0fff4; border-color: #38a169; }
+  .result-card.not-covered { background: #fffbeb; border-color: #d97706; }
+  .result-card.not-found { background: #f7f7f7; border-color: #718096; }
+  .result-header { display: flex; align-items: center; gap: 14px; margin-bottom: 1rem; }
+  .result-icon { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .result-icon.red { background: #e53e3e; }
+  .result-icon.green { background: #38a169; }
+  .result-icon.amber { background: #d97706; }
+  .result-icon.gray { background: #718096; }
+  .result-icon svg { width: 20px; height: 20px; fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; stroke: #ffffff; }
+  .result-title { font-size: 20px; font-weight: 600; line-height: 1.3; color: #1a1a1a; }
+  .result-meta { font-size: 14px; margin-top: 4px; color: #555555; }
+  .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .detail-item { background: rgba(255,255,255,0.7); border-radius: var(--radius-md); padding: 12px 14px; }
+  .detail-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; color: #666666; font-weight: 500; }
+  .detail-value { font-size: 15px; font-weight: 600; color: #1a1a1a; }
+  .reset-btn { width: 100%; height: 38px; background: var(--bg-card); border: 0.5px solid var(--border-hover); border-radius: var(--radius-md); font-size: 13px; font-family: 'DM Sans', system-ui, sans-serif; color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: background 0.15s; margin-top: 0.75rem; }
+  .reset-btn:hover { background: var(--bg-secondary); }
+  .reset-btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  footer { text-align: center; padding: 1.5rem; font-size: 12px; color: var(--text-tertiary); border-top: 0.5px solid var(--border); }
+  @media (max-width: 480px) { .row { grid-template-columns: 1fr; } main { padding: 1.5rem 1rem 2rem; } nav { padding: 0 1rem; } .drug-count { display: none; } }
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="logo" href="#">
+    <div class="logo-mark">
+      <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+    </div>
+    <span class="logo-name">Rx<span>Auth</span></span>
+  </a>
+  <div class="nav-right">
+    <span class="drug-count" id="drug-count"></span>
+    <span class="nav-badge">Beta</span>
+  </div>
+</nav>
+
+<main>
+  <div class="container">
+    <div class="page-label">Prior authorization check</div>
+
+    <div class="card" id="form-card">
+      <div class="field">
+        <label for="drug">Drug name</label>
+        <div class="autocomplete-wrapper">
+          <input type="text" id="drug" placeholder="Start typing a drug name..." autocomplete="off" />
+          <div class="autocomplete-list" id="autocomplete-list" style="display:none;"></div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="payer">Insurance / payer</label>
+          <select id="payer">
+            <option value="">Select payer</option>
+            <optgroup label="Express Scripts">
+              <option value="express_scripts">Express Scripts</option>
+            </optgroup>
+            <optgroup label="CVS Caremark">
+              <option value="cvs_caremark">CVS Caremark</option>
+            </optgroup>
+            <optgroup label="OptumRx">
+              <option value="optumrx">OptumRx</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="field">
+          <label for="dob">Patient date of birth</label>
+          <input type="date" id="dob" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="member-id">Member ID</label>
+          <input type="text" id="member-id" placeholder="Enter member ID" />
+        </div>
+        <div class="field">
+          <label for="group-number">Group number</label>
+          <input type="text" id="group-number" placeholder="Enter group number" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="rxbin">RxBIN</label>
+        <input type="text" id="rxbin" placeholder="Enter RxBIN (6 digits)" style="max-width:260px;" />
+      </div>
+
+      <button class="submit-btn" onclick="checkAuth()">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        Check prior authorization
+      </button>
+    </div>
+
+    <div class="loading" id="loading">
+      <div class="spinner"></div>
+      Checking formulary...
+    </div>
+
+    <div class="result" id="result-section">
+      <div id="result-box"></div>
+      <button class="reset-btn" onclick="resetForm()">
+        <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
+        New check
+      </button>
+    </div>
+  </div>
+</main>
+
+<footer>RxAuth · Prior Authorization Intelligence · Beta v0.1 · Data: Express Scripts, CVS Caremark, OptumRx 2026</footer>
+
+<script>
+const FORMULARY = {
+  express_scripts: {
+    "ATORVASTATIN CALCIUM":  { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "30 tablets per 30 days" },
+    "LISINOPRIL":            { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "30 tablets per 30 days" },
+    "METFORMIN HCL":         { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "60 tablets per 30 days" },
+    "LEVOTHYROXINE SODIUM":  { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "No limit" },
+    "LOSARTAN POTASSIUM":    { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "30 tablets per 30 days" },
+    "AMLODIPINE BESYLATE":   { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "30 tablets per 30 days" },
+    "OMEPRAZOLE":            { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "30 capsules per 30 days" },
+    "OZEMPIC":               { tier: "Tier 2 — Preferred Brand",     pa: true,  st: false, ql: "3 mL per 28 days" },
+    "MOUNJARO":              { tier: "Tier 2 — Preferred Brand",     pa: true,  st: false, ql: "2 mL per 28 days" },
+    "FARXIGA":               { tier: "Tier 2 — Preferred Brand",     pa: false, st: true,  ql: "30 tablets per 30 days" },
+    "JARDIANCE":             { tier: "Tier 2 — Preferred Brand",     pa: false, st: true,  ql: "30 tablets per 30 days" },
+    "ELIQUIS":               { tier: "Tier 2 — Preferred Brand",     pa: false, st: false, ql: "60 tablets per 30 days" },
+    "XARELTO":               { tier: "Tier 2 — Preferred Brand",     pa: false, st: false, ql: "30 tablets per 30 days" },
+    "JANUVIA":               { tier: "Tier 2 — Preferred Brand",     pa: false, st: true,  ql: "30 tablets per 30 days" },
+    "ADALIMUMAB-ADAZ":       { tier: "Tier 2 — Preferred Specialty", pa: true,  st: false, ql: "2 syringes per 28 days" },
+    "HUMIRA":                { tier: "Tier 4 — Excluded",            pa: null,  st: null,  ql: null, excluded: true },
+    "WEGOVY":                { tier: "Tier 3 — Non-Preferred Brand", pa: true,  st: true,  ql: "3 mL per 28 days" },
+    "ZEPBOUND":              { tier: "Tier 3 — Non-Preferred Brand", pa: true,  st: true,  ql: "2 mL per 28 days" },
+    "DUPIXENT":              { tier: "Tier 2 — Preferred Specialty", pa: true,  st: false, ql: "2 syringes per 28 days" },
+    "ENBREL":                { tier: "Tier 2 — Preferred Specialty", pa: true,  st: false, ql: "4 syringes per 28 days" },
+    "TRELEGY ELLIPTA":       { tier: "Tier 2 — Preferred Brand",     pa: false, st: false, ql: "1 inhaler per 30 days" },
+    "BREO ELLIPTA":          { tier: "Tier 2 — Preferred Brand",     pa: false, st: false, ql: "1 inhaler per 30 days" },
+    "ADVAIR DISKUS":         { tier: "Tier 4 — Excluded",            pa: null,  st: null,  ql: null, excluded: true },
+    "NEXIUM":                { tier: "Tier 4 — Excluded",            pa: null,  st: null,  ql: null, excluded: true },
+    "LIPITOR":               { tier: "Tier 4 — Excluded",            pa: null,  st: null,  ql: null, excluded: true }
+  },
+  cvs_caremark: {
+    "ATORVASTATIN CALCIUM":  { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "30 tablets per 30 days" },
+    "LISINOPRIL":            { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "30 tablets per 30 days" },
+    "METFORMIN HCL":         { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "60 tablets per 30 days" },
+    "LEVOTHYROXINE SODIUM":  { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "No limit" },
+    "LOSARTAN POTASSIUM":    { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "30 tablets per 30 days" },
+    "OZEMPIC":               { tier: "Tier 2 — Preferred Brand",     pa: true,  st: false, ql: "3 mL per 28 days" },
+    "MOUNJARO":              { tier: "Tier 2 — Preferred Brand",     pa: true,  st: false, ql: "2 mL per 28 days" },
+    "JARDIANCE":             { tier: "Tier 2 — Preferred Brand",     pa: false, st: true,  ql: "30 tablets per 30 days" },
+    "STEGLATRO":             { tier: "Tier 4 — Excluded",            pa: null,  st: null,  ql: null, excluded: true },
+    "ELIQUIS":               { tier: "Tier 2 — Preferred Brand",     pa: false, st: false, ql: "60 tablets per 30 days" },
+    "XARELTO":               { tier: "Tier 2 — Preferred Brand",     pa: false, st: false, ql: "30 tablets per 30 days" },
+    "STELARA":               { tier: "Tier 2 — Preferred Brand",     pa: true,  st: false, ql: "1 vial per 56 days" },
+    "PYZCHIVA":              { tier: "Tier 2 — Preferred Specialty", pa: true,  st: false, ql: "2 syringes per 28 days" },
+    "MITIGARE":              { tier: "Tier 4 — Excluded",            pa: null,  st: null,  ql: null, excluded: true },
+    "VEMLIDY":               { tier: "Tier 4 — Excluded",            pa: null,  st: null,  ql: null, excluded: true },
+    "DUPIXENT":              { tier: "Tier 2 — Preferred Specialty", pa: true,  st: false, ql: "2 syringes per 28 days" },
+    "TRINTELLIX":            { tier: "Tier 3 — Non-Preferred Brand", pa: false, st: true,  ql: "30 tablets per 30 days" },
+    "SYMBICORT":             { tier: "Tier 2 — Preferred Brand",     pa: false, st: false, ql: "1 inhaler per 30 days" },
+    "ADVAIR HFA":            { tier: "Tier 3 — Non-Preferred Brand", pa: false, st: true,  ql: "1 inhaler per 30 days" },
+    "CRESTOR":               { tier: "Tier 4 — Excluded",            pa: null,  st: null,  ql: null, excluded: true }
+  },
+  optumrx: {
+    "CLOBETASOL PROPIONATE": { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "118 mL per 30 days" },
+    "ATORVASTATIN CALCIUM":  { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "30 tablets per 30 days" },
+    "LISINOPRIL":            { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "30 tablets per 30 days" },
+    "METFORMIN HCL":         { tier: "Tier 1 — Preferred Generic",   pa: false, st: false, ql: "60 tablets per 30 days" },
+    "OZEMPIC":               { tier: "Tier 2 — Preferred Brand",     pa: true,  st: false, ql: "3 mL per 28 days" },
+    "MOUNJARO":              { tier: "Tier 2 — Preferred Brand",     pa: true,  st: false, ql: "2 mL per 28 days" },
+    "JARDIANCE":             { tier: "Tier 2 — Preferred Brand",     pa: false, st: true,  ql: "30 tablets per 30 days" },
+    "FARXIGA":               { tier: "Tier 2 — Preferred Brand",     pa: false, st: true,  ql: "30 tablets per 30 days" },
+    "CLOBEX":                { tier: "Tier 3 — Non-Preferred Brand", pa: true,  st: false, ql: "118 mL per 30 days" },
+    "REVLIMID":              { tier: "Tier 4 — Excluded",            pa: null,  st: null,  ql: null, excluded: true },
+    "ELIQUIS":               { tier: "Tier 2 — Preferred Brand",     pa: false, st: false, ql: "60 tablets per 30 days" },
+    "XARELTO":               { tier: "Tier 3 — Non-Preferred Brand", pa: false, st: true,  ql: "30 tablets per 30 days" },
+    "HUMIRA":                { tier: "Tier 2 — Preferred Specialty", pa: true,  st: false, ql: "2 syringes per 28 days" },
+    "CEREZYME":              { tier: "Tier 2 — Preferred Specialty", pa: true,  st: false, ql: "No limit" },
+    "TRUVADA":               { tier: "Tier 4 — Excluded",            pa: null,  st: null,  ql: null, excluded: true }
+  }
+};
+
+const PAYER_LABELS = {
+  express_scripts: "Express Scripts",
+  cvs_caremark: "CVS Caremark",
+  optumrx: "OptumRx"
+};
+
+function getDrugCount() {
+  let all = new Set();
+  Object.values(FORMULARY).forEach(db => Object.keys(db).forEach(k => all.add(k)));
+  return all.size;
+}
+
+document.getElementById('drug-count').textContent = getDrugCount() + ' drugs loaded';
+
+document.getElementById('drug').addEventListener('input', function() {
+  const val = this.value.trim().toUpperCase();
+  const payer = document.getElementById('payer').value;
+  const list = document.getElementById('autocomplete-list');
+
+  if (!val || val.length < 2) { list.style.display = 'none'; return; }
+
+  const sources = payer ? [FORMULARY[payer]] : Object.values(FORMULARY);
+  const seen = new Set();
+  const matches = [];
+  sources.forEach(db => {
+    Object.entries(db).forEach(([name, entry]) => {
+      if (name.startsWith(val) && !seen.has(name)) {
+        seen.add(name);
+        matches.push({ name, tier: entry.tier });
+      }
+    });
+  });
+
+  if (!matches.length) { list.style.display = 'none'; return; }
+
+  list.innerHTML = matches.slice(0, 6).map(m =>
+    `<div class="autocomplete-item" onclick="selectDrug('${m.name}')">
+      ${m.name}
+      <div class="drug-tier">${m.tier}</div>
+    </div>`
+  ).join('');
+  list.style.display = 'block';
+});
+
+function selectDrug(name) {
+  document.getElementById('drug').value = name;
+  document.getElementById('autocomplete-list').style.display = 'none';
+}
+
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('.autocomplete-wrapper')) {
+    document.getElementById('autocomplete-list').style.display = 'none';
+  }
+});
+
+function checkAuth() {
+  const rawDrug = document.getElementById('drug').value.trim();
+  const payer = document.getElementById('payer').value;
+  const dob = document.getElementById('dob').value;
+
+  if (!rawDrug || !payer || !dob) { alert('Please fill in all fields before checking.'); return; }
+
+  const card = document.getElementById('form-card');
+  card.style.opacity = '0.4';
+  card.style.pointerEvents = 'none';
+  document.getElementById('loading').classList.add('visible');
+  document.getElementById('result-section').classList.remove('visible');
+
+  setTimeout(() => {
+    document.getElementById('loading').classList.remove('visible');
+    const drug = rawDrug.toUpperCase();
+    const db = FORMULARY[payer];
+    const payerLabel = PAYER_LABELS[payer];
+    const entry = db[drug] || db[Object.keys(db).find(k => k.startsWith(drug))] || null;
+    let html = '';
+
+    if (!entry) {
+      html = `<div class="result-card not-found">
+        <div class="result-header">
+          <div class="result-icon gray"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg></div>
+          <div>
+            <div class="result-title">${rawDrug} not found in formulary</div>
+            <div class="result-meta">${payerLabel} · Drug not listed in current 2026 formulary</div>
+          </div>
+        </div>
+      </div>`;
+    } else if (entry.excluded) {
+      html = `<div class="result-card not-covered">
+        <div class="result-header">
+          <div class="result-icon amber"><svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
+          <div>
+            <div class="result-title">${rawDrug} is not covered</div>
+            <div class="result-meta">${payerLabel} · Excluded from formulary</div>
+          </div>
+        </div>
+      </div>`;
+    } else if (entry.pa) {
+      html = `<div class="result-card required">
+        <div class="result-header">
+          <div class="result-icon red"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div>
+          <div>
+            <div class="result-title">Requires prior authorization</div>
+            <div class="result-meta">${payerLabel} · ${rawDrug}</div>
+          </div>
+        </div>
+        <div class="detail-grid">
+          <div class="detail-item">
+            <div class="detail-label">Quantity limit</div>
+            <div class="detail-value">${entry.ql}</div>
+          </div>
+        </div>
+      </div>`;
+    } else {
+      html = `<div class="result-card not-required">
+        <div class="result-header">
+          <div class="result-icon green"><svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+          <div>
+            <div class="result-title">Does not require prior authorization</div>
+            <div class="result-meta">${payerLabel} · ${rawDrug}</div>
+          </div>
+        </div>
+        <div class="detail-grid">
+          <div class="detail-item">
+            <div class="detail-label">Quantity limit</div>
+            <div class="detail-value">${entry.ql}</div>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    document.getElementById('result-box').innerHTML = html;
+    document.getElementById('result-section').classList.add('visible');
+  }, 1000);
+}
+
+function resetForm() {
+  document.getElementById('drug').value = '';
+  document.getElementById('payer').value = '';
+  document.getElementById('dob').value = '';
+  document.getElementById('member-id').value = '';
+  document.getElementById('group-number').value = '';
+  document.getElementById('rxbin').value = '';
+  document.getElementById('autocomplete-list').style.display = 'none';
+  const card = document.getElementById('form-card');
+  card.style.opacity = '1';
+  card.style.pointerEvents = 'auto';
+  document.getElementById('result-section').classList.remove('visible');
+  document.getElementById('result-box').innerHTML = '';
+}
+</script>
+</body>
+</html>
